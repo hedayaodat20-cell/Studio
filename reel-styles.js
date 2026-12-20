@@ -1,5 +1,5 @@
 
-/* أنماط الريلز — تنبيهات، زوم وتركيز، قبل وبعد، قائمة ✓، عدّاد، كلام بس */
+/* أنماط الريلز — تنبيهات، زوم وتركيز، قبل وبعد، قائمة ✓، عدّاد، كلام بس، كلام متحرك (v10)، ديمو جوال (v10) */
 (function(){
 const R=window.Reel, h=R._h;
 const {W,H,SAFE_TOP,SAFE_BOTTOM,FONT,S,clamp,ease,easeOut,rr,tokenize,fitFont,drawLine,drawTextBlock,drawBg}=h;
@@ -301,8 +301,76 @@ const kinetic={
   }
 };
 
-window.ReelStyles={notifs,zoom,ba,check,counter,kinetic};
+
+/* ============ 7) كلام متحرك (v10) — الصوت هو اللي بيقود ============ */
+const FX=window.ReelFX;
+const hasV=c=>!!(c&&c.voice&&c.voice.dur>0);
+const voiceSt={
+  voiceLed:true, ownsHook:true, noTag:true,
+  dur(c){ return hasV(c)?c.voice.dur+0.45:Math.max(2,FX.captionPlan(c).total+0.5); },
+  bg(ctx,th,t,c){ kinetic.bg(ctx,th,t); FX.drawPattern(ctx,th,t,0.8);
+    const lv=FX.level(c,t); const r=360+lv*220; const g=ctx.createRadialGradient(W/2,930,0,W/2,930,r); g.addColorStop(0,hexA(th.accent,0.10+0.22*lv)); g.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H); },
+  draw(ctx,c,th,local,dur,t){
+    FX.drawCaptions(ctx,c,th,local,{top:SAFE_TOP+70,bottom:BOTTOM-90,pad:84,maxSize:Math.round(150*Math.min(S.line,1.25)),minSize:56,maxRows:4,mode:'full'});
+    // soft voice meter under the words
+    if(hasV(c)&&c.voice.env){ const n=23, bw=12, gap=12, x0=W/2-(n*bw+(n-1)*gap)/2, y=BOTTOM-30;
+      for(let i=0;i<n;i++){ const k=Math.abs(i-(n-1)/2)/((n-1)/2); const lv=FX.level(c,t-k*0.12); const hh=10+lv*90*(1-k*0.55);
+        ctx.fillStyle=hexA(th.accent,0.25+0.5*lv); rr(ctx,x0+i*(bw+gap),y-hh/2,bw,hh,6); ctx.fill(); } }
+  }
+};
+
+/* ============ 8) ديمو جوال (v10) — جوال بإيد + ضغطات + كتابة آلية ============ */
+const DEMO={w:520,h:1100,cy:1120,C:{x:W/2,y:1000}};
+const demo={
+  ownCaptions:true,
+  items(c){ const L=(c.mediaList||[]).slice(0,6); return L.length?L:[null]; },
+  natural(c,m){ return m&&m.kind==='video'?clamp(m.dur||5,1.5,60):Math.max(2,c.lineSec+0.4); },
+  windows(c,dur){ const it=this.items(c); let t=0; const w=it.map(m=>{const d=this.natural(c,m); const o={m,t0:t,t1:t+d}; t+=d; return o;});
+    if(dur!=null&&w.length&&t<dur) w[w.length-1].t1=dur; return w; },
+  dur(c){ const w=this.windows(c); const tot=w[w.length-1].t1; const L=(c.lines||[]).length; return Math.max(tot,L?L*1.6:0)+0.4; },
+  xf(c,local){ const intro=easeOut(clamp(local/0.6,0,1));
+    const xf={cx:W/2+Math.sin(local*0.7)*9, cy:DEMO.cy+Math.sin(local*1.1)*7+(1-intro)*760, rot:0.03*Math.sin(local*0.9+0.4), scale:1};
+    const bez=Math.round(DEMO.w*0.034); xf.rect={sx:-DEMO.w/2+bez,sy:-DEMO.h/2+bez,sw:DEMO.w-2*bez,sh:DEMO.h-2*bez};
+    const z=c.dmZoom; if(z&&z.on){ const a=+z.from||0, b=Math.max(a+0.3,+z.to||0); const q=easeIO(clamp((local-a)/0.6,0,1))*(1-easeIO(clamp((local-b)/0.6,0,1)));
+      if(q>0.001){ const Z=FX.toCanvas(xf,xf.rect.sx+clamp(+z.x,0,1)*xf.rect.sw,xf.rect.sy+clamp(+z.y,0,1)*xf.rect.sh); xf.cam={q,k:1+((+z.k||1.7)-1)*q,Z,C:DEMO.C}; } }
+    return xf; },
+  // canvas point → normalised screen point (or null when outside the phone screen)
+  hit(c,local,X,Y){ const xf=this.xf(c,local); const p=FX.camInv(xf.cam,X,Y); const l=FX.fromCanvas(xf,p.x,p.y); const r=xf.rect;
+    const u=(l.x-r.sx)/r.sw, v=(l.y-r.sy)/r.sh; return {u,v,inside:u>=0&&u<=1&&v>=0&&v<=1,y:Y/H}; },
+  syncVideo(c,m,want){ const v=m.el; if(!v) return; const d=v.duration&&isFinite(v.duration)?v.duration:(m.dur||5); want=Math.min(Math.max(0,want),Math.max(0,d-0.06));
+    const atEnd=want>=d-0.07; if(c.playing&&atEnd){ if(!v.paused) v.pause(); if(Math.abs(v.currentTime-want)>0.2&&!v.seeking){ try{v.currentTime=want;}catch(e){} } return; }
+    if(c.playing){ if(v.paused){ try{v.currentTime=want;}catch(e){} v.play().catch(()=>{}); } else if(Math.abs(v.currentTime-want)>0.35){ try{v.currentTime=want;}catch(e){} } }
+    else { if(!v.paused) v.pause(); if(Math.abs(v.currentTime-want)>0.12&&!v.seeking){ try{v.currentTime=want;}catch(e){} v.onseeked=()=>{ v.onseeked=null; if(FX.onSeeked) FX.onSeeked(); }; } } },
+  draw(ctx,c,th,local,dur,t){
+    const xf=this.xf(c,local); const W2=this.windows(c,dur); let cur=W2[0]; W2.forEach(w=>{ if(local>=w.t0) cur=w; });
+    (c.mediaList||[]).forEach(m=>{ if(m&&m.kind==='video'&&m!==cur.m&&!m.el.paused&&c.playing) m.el.pause(); });
+    const m=cur.m, il=local-cur.t0, idur=cur.t1-cur.t0;
+    if(m&&m.kind==='video') this.syncVideo(c,m,il);
+    const p=m&&m.kind==='image'?ease(clamp((il-0.4)/Math.max(0.5,idur-0.9),0,1)):0;
+    const tw=c.tw||{}; const twOn=tw.on&&String(tw.text||'').trim();
+    ctx.save(); FX.camApply(ctx,xf.cam);
+    FX.drawHandPhone(ctx,th,{cx:xf.cx,cy:xf.cy,w:DEMO.w,h:DEMO.h,rot:xf.rot,skin:FX.skinOf(c.skin),drawScreen:(sx,sy,sw,sh)=>{
+      h.drawMediaIntoRect(ctx,th,m,sx,sy,sw,sh,p,'scroll',false);
+      if(W2.length>1&&il<0.3&&cur!==W2[0]){ ctx.fillStyle=`rgba(255,255,255,${0.5*(1-il/0.3)})`; ctx.fillRect(sx,sy,sw,sh); }
+      if(twOn&&tw.where!=='bg') FX.drawTypewriter(ctx,th,tw,{x:sx+sw*clamp(tw.x==null?0.5:+tw.x,0.25,0.75),y:sy+sh*clamp(tw.y==null?0.2:+tw.y,0.06,0.94),w:sw*0.88},local-(+tw.t0||0),!!th.dark&&!m);
+    }});
+    FX.drawTaps(ctx,c,th,xf,xf.rect,local);
+    ctx.restore();
+    if(twOn&&tw.where==='bg') FX.drawTypewriter(ctx,th,tw,{x:W/2,y:H*clamp(tw.y==null?0.25:+tw.y,0.25,0.85),w:860},local-(+tw.t0||0),!!th.dark);
+    // top band: synced words when there's a voice, otherwise the script lines
+    const top=SAFE_TOP+88, bottom=DEMO.cy-DEMO.h/2-26;
+    const bandA=1-(xf.cam?xf.cam.q:0);
+    if(bandA>0.01&&!(twOn&&tw.where==='bg'&&(+tw.y||0.25)<0.36)){ ctx.save(); ctx.globalAlpha*=bandA;
+      if(hasV(c)&&c.kc&&c.kc.text){ FX.drawCaptions(ctx,c,th,t-(c._vOff||0),{top,bottom,pad:70,maxSize:76,minSize:40,maxRows:2,mode:'band'}); }
+      else { const L=c.lines||[]; if(L.length){ const per=dur/L.length; const k=Math.min(L.length-1,Math.floor(Math.max(0,local)/per)); const lt=local-k*per;
+        drawTextBlock(ctx,th,L[k],{top,bottom,size:70,min:40,weight:800,maxLines:2,pad:76,local:lt-0.05,out:k<L.length-1?clamp((lt-(per-0.25))/0.25,0,1):0,anchor:'center',scale:S.line,textStyle:c.textStyle||'pill'}); } }
+      ctx.restore(); }
+  }
+};
+
+window.ReelStyles={notifs,zoom,ba,check,counter,kinetic,voice:voiceSt,demo};
 window.ReelStyleMeta=[
  {id:'classic',name:'كلاسيك',ico:'📱'},{id:'notifs',name:'تنبيهات',ico:'🔔'},{id:'zoom',name:'زوم وتركيز',ico:'🔍'},
- {id:'ba',name:'قبل وبعد',ico:'↔️'},{id:'check',name:'قائمة ✓',ico:'✅'},{id:'counter',name:'عدّاد',ico:'⏱'},{id:'kinetic',name:'كلام بس',ico:'🔤'}];
+ {id:'ba',name:'قبل وبعد',ico:'↔️'},{id:'check',name:'قائمة ✓',ico:'✅'},{id:'counter',name:'عدّاد',ico:'⏱'},{id:'kinetic',name:'كلام بس',ico:'🔤'},
+ {id:'voice',name:'كلام متحرك',ico:'🎙️'},{id:'demo',name:'ديمو جوال',ico:'🤳'}];
 })();

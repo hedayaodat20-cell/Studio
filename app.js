@@ -111,15 +111,22 @@ const ReelUI=(function(){
     text:{title:'Tajawal',body:'Tajawal',hook:1,line:1,end:1},
     colors:{text:'',accent:'',bg0:'',bg1:''},
     cv:{pill:'',name:'',sub:'',l1:'',l2:''}, cvEdited:{},
-    capText:'', capEdited:false, draftId:null
+    capText:'', capEdited:false, draftId:null,
+    // v10: كلمات متزامنة · جوال بإيد · ضغطات · كتابة آلية
+    kcOverlay:false, kcSrc:'script', kcText:'', kcStyle:'auto', kcTimes:null, kcSig:'',
+    skin:'ml', taps:[], tapStyle:'finger',
+    tw:{on:false,text:'كيف أرتّب يومي؟',kind:'search',where:'screen',x:0.5,y:0.16,t0:0.8,cps:14},
+    dmZoom:{on:false,x:0.5,y:0.4,from:2,to:4.5,k:1.7}
   };
 
-  const STYLE_LBL={classic:'مدة كل سطر',notifs:'المسافة بين التنبيهات',zoom:'مدة كل نقطة',ba:'مدة كل جهة',check:'مدة كل بند',counter:'مدة كل عدّاد',kinetic:'مدة كل جملة'};
+  const STYLE_LBL={classic:'مدة كل سطر',notifs:'المسافة بين التنبيهات',zoom:'مدة كل نقطة',ba:'مدة كل جهة',check:'مدة كل بند',counter:'مدة كل عدّاد',kinetic:'مدة كل جملة',voice:'(بيمشي على الصوت)',demo:'مدة كل صورة'};
   const clone=o=>JSON.parse(JSON.stringify(o));
 
   function normalize(o){
     const x=Object.assign(clone(def),o||{});
-    ['text','colors','cv'].forEach(k=>x[k]=Object.assign(clone(def[k]),(o&&o[k])||{}));
+    ['text','colors','cv','tw','dmZoom'].forEach(k=>x[k]=Object.assign(clone(def[k]),(o&&o[k])||{}));
+    if(!TH[x.theme]) x.theme='glow';
+    if(!Array.isArray(x.taps)) x.taps=[];
     x.cvEdited=Object.assign({},(o&&o.cvEdited)||{});
     const th=TH[x.theme]||TH.glow;
     if(o && !o.frameMode) x.frameMode = o.frame===false ? 'card' : (th.frameMode||'phone');
@@ -153,7 +160,7 @@ const ReelUI=(function(){
   }
 
   function themeDefaults(t, forceCopy){
-    const th=TH[t]||TH.glow, p=PRESETS[t]||PRESETS.tools;
+    const th=TH[t]||TH.glow, p=PRESETS[t]||(th.font?{title:th.font.title,body:th.font.body}:(PRESETS[th.base]||PRESETS.tools));
     const prevHookDefault=isDefaultText(st.hook,'defaultHook');
     const prevLinesDefault=isDefaultText(st.lines,'defaultLines');
     st.theme=t;
@@ -224,9 +231,13 @@ const ReelUI=(function(){
       counters:st.counters||[],
       voice:voice?{buffer:voice.buffer,dur:voice.dur,env:voice.env,nudges:voiceNudge}:null,
       music:music?{buffer:music.buffer,dur:music.dur,vol:musicVol}:null,
+      kc:kcCfg(), skin:st.skin||'ml', taps:st.taps||[], tapStyle:st.tapStyle||'finger', tw:st.tw, dmZoom:st.dmZoom,
       mediaFor:i=>{const v=st.map[i]; if(v==='none') return null; const n=(v===undefined||v===''||v===null)?(media.length?i%media.length:-1):+v; return media[n]||null;}
     };
   }
+
+  function kcSource(){ return (st.kcSrc==='custom'&&String(st.kcText||'').trim())?st.kcText:[st.hook,st.lines].join('\n'); }
+  function kcCfg(){ const text=kcSource(); const sig=ReelFX.captionSig(text); return {text,style:st.kcStyle||'auto',overlay:!!st.kcOverlay,times:(st.kcTimes&&st.kcSig===sig)?st.kcTimes:null}; }
 
   /* ---------- media persistence ---------- */
   function shrink(m){ if(m.kind!=='image') return null; if(m.d) return m.d;
@@ -291,7 +302,7 @@ const ReelUI=(function(){
   function autoCaption(){
     const hook=plain(st.hook).trim(); const b=bodyLines().map(plain); let mid=b.slice(0,2).join('\n');
     if(mid.replace(/\s+/g,'')===hook.replace(/\s+/g,'')) mid=b.slice(2,4).join('\n');
-    let tags=(TAGS[st.theme]||[]).slice(0,4);
+    let tags=(TAGS[st.theme]||TAGS[(TH[st.theme]||{}).base]||[]).slice(0,4);
     if(st.theme==='tools') tags=['#محاسبة','#طلاب_المحاسبة',toolTag([st.hook,st.lines,st.endName,st.tag,b.join(' ')].join(' '))];
     const ctaLine = st.theme==='tools'
       ? [plain(st.cta), st.endBio||'الرابط بالبايو ✨', st.handle||'@pro.accounting.tools'].filter(Boolean).join('\n')
@@ -340,6 +351,17 @@ const ReelUI=(function(){
         <label class="f" style="margin-top:0">١. اختاري البراند <span class="hint">(كبسة وحدة: الألوان + الشخصية + الخاتمة + الكبسولة)</span></label>
         <div class="presets-v5" id="presetsMain"></div>
         <div class="presets-more" id="presetsMore"></div>
+        <div class="presets-more" id="presetsCustom"></div>
+        <div class="ai-slot" id="themeBox">
+          <b style="font-size:13.5px">🎨 بوكس الثيم <span class="hint">(اكتبي وصف بالعربي أو English، وبطلعلك ثيم كامل)</span></b>
+          <div class="th-in"><input type="text" id="thDesc" placeholder="مثلًا: وردي ناعم فخم"><button type="button" class="btn sm main" id="thGen">✨ اعمليلي</button></div>
+          <div class="th-ideas" id="thIdeas"></div>
+          <div class="th-prev" id="thPrevBox" hidden>
+            <canvas id="thPrev" width="216" height="384"></canvas>
+            <div class="th-meta"><b id="thPrevName"></b><div class="chips" id="thPrevChips"></div><p class="hint" id="thPrevInfo" style="margin:6px 0 0"></p>
+              <div class="row"><button type="button" class="btn sm" id="thReroll">🎲 جربي غيره</button><button type="button" class="btn sm main" id="thSave">💾 احفظي واستعملي</button></div></div>
+          </div>
+        </div>
       </div>
 
       <!-- 2. Hook, Script & Text Style -->
@@ -357,10 +379,30 @@ const ReelUI=(function(){
           </div>
           <label class="upload" for="voiceFile" style="margin-top:8px;padding:10px" id="voiceLbl">ارفعي الصوت 🎙️</label>
           <input type="file" id="voiceFile" accept="audio/*,.mp3,.wav,.m4a" hidden>
+          <button type="button" class="btn rec-btn" id="micBtn">🔴 أو سجّلي بصوتك هون</button>
           <div id="voiceMeta" hidden>
             <p class="hint" style="margin:8px 0 0">كل سطر بياخد من الصوت على قد طوله، والخاتمة بتبلش لما يخلص الصوت ✨</p>
             <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="voiceTimeBtn">⏱ تعديل التوقيت</button></div>
             <div id="voiceTiming" hidden style="margin-top:8px"></div>
+          </div>
+          <div class="kc-box" id="kcBox">
+            <b style="font-size:13.5px">🔤 كلمات متزامنة مع الصوت</b>
+            <p class="hint" id="kcHint" style="margin:4px 0 0"></p>
+            <div class="toggle" id="kcOverlayRow"><span>اعرضي الكلمات فوق الفيديو <span class="hint">(بـ«كلام متحرك» و«ديمو جوال» بتطلع لحالها)</span></span><input type="checkbox" id="kcOverlay"></div>
+            <label class="f">الكلام اللي بينحكى</label>
+            <div class="seg" id="kcSrcSeg"><button type="button" class="sm" data-kcsrc="script">من السكريبت</button><button type="button" class="sm" data-kcsrc="custom">نص خاص</button></div>
+            <textarea id="kcText" rows="4" hidden placeholder="كل سطر جملة. الكلمة المهمة بين *نجمتين* بتطلع أكبر وبلون مميز"></textarea>
+            <label class="f">حركة الكلمات</label>
+            <div class="kc-chips" id="kcStyles"></div>
+            <label class="f">التوقيت</label>
+            <div class="seg wrap"><button type="button" id="kcAuto">🤖 تلقائي</button><button type="button" id="kcTapBtn">👆 تزامن بالضغط</button><button type="button" id="kcListBtn">📝 كلمة كلمة</button></div>
+            <div id="kcTap" class="kc-tap" hidden>
+              <p class="hint" style="margin:0">اضغطي «ابدئي»، وبعدين اضغطي الزر الكبير مع <b>بداية</b> كل كلمة بتسمعيها 👆</p>
+              <button type="button" class="btn main" id="kcTapGo" style="width:100%;margin-top:8px">▶ ابدئي</button>
+              <button type="button" class="kc-hit" id="kcTapHit" disabled>…</button>
+              <p class="hint" id="kcTapInfo" style="text-align:center;margin:4px 0 0"></p>
+            </div>
+            <div id="kcList" class="kc-list" hidden></div>
           </div>
           <div class="ai-row" style="margin-top:12px">
             <b style="font-size:13.5px">🎵 موسيقى خلفية <span class="hint">(اختياري — بتوطى لحالها وقت الكلام)</span></b>
@@ -454,7 +496,9 @@ const ReelUI=(function(){
           <button type="button" class="fr-btn" data-fm="laptop"><b>💻</b><span>إطار لابتوب</span><small>تضبيط تلقائي</small></button>
           <button type="button" class="fr-btn" data-fm="card"><b>🃏</b><span>كرت عائم مكبّر</span><small>بدون إطار جهاز</small></button>
           <button type="button" class="fr-btn" data-fm="topdown"><b>✋📱</b><span>تصوير من فوق</span><small>التلفون بيدك</small></button>
+          <button type="button" class="fr-btn" data-fm="hand"><b>🤳</b><span>جوال بإيد</span><small>إيد مرسومة بتتمايل</small></button>
         </div>
+        <div id="skinWrap" hidden><label class="f">لون الإيد</label><div class="skins" id="skinSeg"></div></div>
 
         <div id="laptopFitWrap" hidden style="margin-top:10px">
           <label class="f" style="margin-top:4px">تضبيط صور التلفون داخل اللابتوب</label>
@@ -690,10 +734,10 @@ const ReelUI=(function(){
     $$('#posSeg button').forEach(el=>el.onclick=()=>{st.textPos=el.dataset.tp;activeScene='body';save();fill();draw();});
 
     // Scene scrubber
-    $$('#sceneBar button').forEach(el=>el.onclick=()=>{activeScene=el.dataset.sc; $$('#sceneBar button').forEach(b=>b.classList.toggle('on',b===el)); draw();});
+    $$('#sceneBar button').forEach(el=>el.onclick=()=>{activeScene=el.dataset.sc; scrubT=null; $$('#sceneBar button').forEach(b=>b.classList.toggle('on',b===el)); draw(); if(st.style==='demo') renderStyle();});
 
     // Extra v4 styles
-    $$('#styles .sty').forEach(el=>el.onclick=()=>{st.style=el.dataset.s;save();fill();draw();});
+    $$('#styles .sty').forEach(el=>el.onclick=()=>{st.style=el.dataset.s; scrubT=null; pickMode=''; if(st.style==='voice'||st.style==='demo') activeScene='body'; save();fill();draw();});
 
     // Text inputs
     ['hook','lines','tag','endPill','cta','cta2','endKeyword','endConfirm','endBio','handle'].forEach(k=>{
@@ -703,6 +747,7 @@ const ReelUI=(function(){
         if(k==='endPill') st.endName=e.target.value;
         save();
         if(k==='lines') renderMap();
+        if(k==='lines'||k==='hook') updateKc();
         if((k==='lines'||k==='hook') && voice && !$('#voiceTiming').hidden) renderVoiceTiming();
         if(k==='hook'&&!st.cvEdited.pill) $('#cv_pill').value=cvAuto('pill');
         if(['endPill','cta','cta2','endKeyword','endConfirm','endBio','handle'].includes(k)) activeScene='end';
@@ -788,6 +833,7 @@ const ReelUI=(function(){
     $('#newReel').onclick=()=>{stash(); const t=st.theme; st=normalize({}); themeDefaults(t,true); st.draftId=null; media=[]; coverImg=null; aiClip=null; introCustomImg=null; stopPrevAudio(); voice=null; music=null; voiceNudge=[]; save(); saveMedia(); clean(); fill(); draw(); toast('ريلز جديد ✨ (القديم بمسوداتي)');};
     $('#helpBtn').onclick=()=>Help.open();
     $('#play').onclick=play; $('#make').onclick=make; $('#coverBtn').onclick=cover; $('#coverBtn2').onclick=cover;
+    wireV10();
     built=true; fill(); renderDrafts();
   }
 
@@ -859,6 +905,17 @@ const ReelUI=(function(){
     $('#musicVol').value=musicVol; $('#musicVolO').textContent=Math.round(musicVol*100)+'%';
     if(voice && !$('#voiceTiming').hidden) renderVoiceTiming();
 
+    // v10: captions, mic, skins, custom themes
+    $('#kcOverlay').checked=!!st.kcOverlay;
+    $$('#kcSrcSeg [data-kcsrc]').forEach(b=>b.classList.toggle('on',b.dataset.kcsrc===(st.kcSrc||'script')));
+    { const kt=$('#kcText'); kt.hidden=st.kcSrc!=='custom'; if(document.activeElement!==kt) kt.value=st.kcText||''; }
+    $$('#kcStyles [data-kcs]').forEach(b=>b.classList.toggle('on',b.dataset.kcs===(st.kcStyle||'auto')));
+    $('#kcOverlayRow').hidden=(st.style==='voice'||st.style==='demo');
+    $('#voiceTimeBtn').hidden=(st.style==='voice');
+    $$('#skinSeg [data-skin]').forEach(b=>b.classList.toggle('on',b.dataset.skin===(st.skin||'ml')));
+    $('#skinWrap').hidden=!(st.frameMode==='hand'||st.style==='demo');
+    renderCustomThemes(); updateKc();
+
     // Scene scrubber active state
     $$('#sceneBar button').forEach(b=>b.classList.toggle('on',b.dataset.sc===activeScene));
 
@@ -870,10 +927,13 @@ const ReelUI=(function(){
   function renderStyle(){
     const s=st.style||'classic'; $$('#styles .sty').forEach(el=>el.classList.toggle('on',el.dataset.s===s));
     $('#lineSecL').textContent=STYLE_LBL[s]||'مدة كل سطر';
-    $('#linesWrap').hidden=!(s==='classic'||s==='kinetic');
+    $('#linesWrap').hidden=!(s==='classic'||s==='kinetic'||s==='voice'||s==='demo');
     $('#linesLbl').innerHTML=s==='kinetic'?'الجمل <span class="hint">(كل سطر جملة، كلماتها بتنط وحدة وحدة. حطي الكلمة المهمة بين [أقواس])</span>':'الكلام سطر سطر <span class="hint">(كل سطر مشهد مستقل)</span>';
-    $('#mediaCard').hidden=(s==='notifs'||s==='counter'||s==='kinetic'||(s==='ba'&&st.baMode!=='img'));
+    $('#mediaCard').hidden=(s==='notifs'||s==='counter'||s==='kinetic'||s==='voice'||(s==='ba'&&st.baMode!=='img'));
     $('#lmapWrap').hidden=s!=='classic';
+    $('#frameGrid').hidden=(s==='demo'); $('#cursorRow').hidden=(s==='demo'); $('#laptopFitWrap').hidden=(st.frameMode!=='laptop'||s==='demo');
+    $('#skinWrap').hidden=!(st.frameMode==='hand'||s==='demo');
+    $('#cv').classList.toggle('picking',s==='demo'&&!!pickMode);
     const box=$('#styleCard'); box.hidden=s==='classic'||s==='kinetic'; const inp=(id,v,ph,extra)=>`<input type="text" id="${id}" value="${esc(v||'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
     if(s==='notifs'){
       const N=st.notifs||[];
@@ -919,9 +979,186 @@ const ReelUI=(function(){
           <div class="two"><div><label class="f">الرقم</label>${inp('cto'+i,c.to,'100','inputmode="decimal" dir="ltr"')}</div><div><label class="f">الوحدة</label>${inp('csu'+i,c.suf,'% أو يوم')}</div></div>
           <label class="f">السطر تحت</label>${inp('cla'+i,c.label,'إنجاز يومك')}</div>`).join('')}`;
       C.slice(0,3).forEach((c,i)=>[['cto','to'],['csu','suf'],['cla','label']].forEach(([p,k])=>$('#'+p+i).addEventListener('input',e=>{C[i][k]=e.target.value;save();draw();})));
-    } else box.innerHTML='';
+    } else if(s==='voice'){
+      box.innerHTML=`<label class="f" style="margin-top:0">🎙️ كلام متحرك</label>
+        <p class="hint" style="margin:0">صوتك بيقود الريل كله: كل كلمة بتحكيها بتطلع عالشاشة بوقتها، والريل بيطول على قد الصوت. ارفعي أو سجّلي صوتك بقسم ٢، واختاري «حركة الكلمات» 🔤</p>
+        <p class="hint">بدون صوت؟ عادي، الكلمات بتمشي على توقيت تقديري للمعاينة.</p>
+        <button type="button" class="btn sm" id="goKc">⬆️ إعدادات الكلمات والتوقيت</button>`;
+      $('#goKc').onclick=()=>$('#kcBox').scrollIntoView({behavior:'smooth',block:'center'});
+    } else if(s==='demo'){ renderDemoCard(box); }
+    else box.innerHTML='';
   }
 
+  /* ---------- v10: بوكس الثيم · تسجيل الصوت · كلمات متزامنة · ديمو جوال ---------- */
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  let curT=0, scrubT=null, pickMode='', mic=null, micTimer=0, tapRun=null, tapPoll=0, tapPlan=null, tapTimes=null, tapIdx=0, thDraft=null, kcListOpen=false, snip=null;
+  const IDEAS=['وردي ناعم فخم','رمضان ذهبي','كحلي رسمي','بحر','طبيعة خضراء','أسود ونيون','شتوي'];
+  const PAT_AR={dots:'نقاط',stars:'نجوم',crescent:'هلال وفوانيس',waves:'موج',sparkles:'لمعات',snow:'ثلج',leaves:'ورق شجر',hearts:'قلوب',grid:'شبكة',none:'بدون زخرفة'};
+  const fmtS=x=>(Math.round((+x||0)*10)/10).toFixed(1);
+  function stopSnip(){ if(snip){ try{snip.stop();}catch(e){} snip=null; } }
+
+  function wireV10(){
+    $('#thIdeas').innerHTML=IDEAS.map(x=>`<button type="button" data-idea="${esc(x)}">${esc(x)}</button>`).join('');
+    $$('#thIdeas [data-idea]').forEach(b=>b.onclick=()=>{$('#thDesc').value=b.dataset.idea; genPreview(0);});
+    $('#thGen').onclick=()=>genPreview(0);
+    $('#thDesc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();genPreview(0);}});
+    $('#thReroll').onclick=()=>genPreview((thDraft?thDraft.seed:0)+1);
+    $('#thSave').onclick=()=>{ if(!thDraft) return; if(!ReelFX.saveTheme(thDraft)){toast('الذاكرة مليانة 😅');return;}
+      themeDefaults(thDraft.id,false); thDraft=null; $('#thPrevBox').hidden=true; fill(); save(); draw(); toast('انحفظ الثيم وصار مستعمل ✅'); };
+    $('#micBtn').onclick=toggleMic;
+    $('#kcOverlay').onchange=e=>{st.kcOverlay=e.target.checked;save();draw();};
+    $$('#kcSrcSeg [data-kcsrc]').forEach(b=>b.onclick=()=>{st.kcSrc=b.dataset.kcsrc; if(st.kcSrc==='custom'&&!String(st.kcText||'').trim()) st.kcText=[st.hook,st.lines].join('\n'); save(); fill(); draw();});
+    $('#kcText').addEventListener('input',e=>{st.kcText=e.target.value;save();updateKc();draw();});
+    $('#kcStyles').innerHTML=ReelFX.CAP_META.map(m=>`<button type="button" data-kcs="${m.id}">${esc(m.n)}</button>`).join('');
+    $$('#kcStyles [data-kcs]').forEach(b=>b.onclick=()=>{st.kcStyle=b.dataset.kcs;save();fill();previewWords();});
+    $('#kcAuto').onclick=()=>{st.kcTimes=null;save();updateKc();draw();toast('رجع التوقيت تلقائي 🤖');};
+    $('#kcTapBtn').onclick=()=>{const b=$('#kcTap'); b.hidden=!b.hidden; kcListOpen=false; $('#kcList').hidden=true; if(!b.hidden&&!voice) toast('ارفعي أو سجّلي الصوت أول 🎙️');};
+    $('#kcListBtn').onclick=()=>{kcListOpen=!kcListOpen; $('#kcList').hidden=!kcListOpen; $('#kcTap').hidden=true; if(kcListOpen) renderKcList();};
+    $('#kcTapGo').onclick=tapSyncToggle;
+    $('#kcTapHit').addEventListener('pointerdown',e=>{e.preventDefault();tapHit();});
+    document.addEventListener('keydown',e=>{ if(tapRun&&(e.code==='Space'||e.key===' ')){ e.preventDefault(); tapHit(); } });
+    $('#skinSeg').innerHTML=ReelFX.SKINS.map(k=>`<button type="button" data-skin="${k.id}"><i style="background:${k.c}"></i><span>${esc(k.n)}</span></button>`).join('');
+    $$('#skinSeg [data-skin]').forEach(b=>b.onclick=()=>{st.skin=b.dataset.skin;save();fill();draw();});
+    $('#cv').addEventListener('click',onCanvasPick);
+    ReelFX.onSeeked=()=>{ if(!playing&&!busy) draw(scrubT!=null&&st.style==='demo'?scrubT:undefined); };
+  }
+
+  /* ---- theme box ---- */
+  function genPreview(seed){
+    const d=$('#thDesc').value.trim(); if(!d){ toast('اكتبي وصف للثيم أول ✍️'); $('#thDesc').focus(); return; }
+    const cur=TH[st.theme]||TH.glow; const base=cur.custom?cur.base:st.theme;
+    thDraft=ReelFX.genTheme(d,seed,base); const T=thDraft, f=T.font;
+    $('#thPrevBox').hidden=false; ReelFX.drawThemePreview($('#thPrev'),T);
+    Promise.all([document.fonts.load(`900 80px "${f.title}"`,'عربي'),document.fonts.load(`700 80px "${f.body}"`,'عربي')]).catch(()=>{}).then(()=>{ if(thDraft===T) ReelFX.drawThemePreview($('#thPrev'),T); });
+    $('#thPrevName').textContent=T.label;
+    $('#thPrevChips').innerHTML=[T.bg[0],T.bg[1],T.text,T.accent].map(c=>`<span class="chip"><i style="background:${c}"></i><span dir="ltr">${c}</span></span>`).join('');
+    $('#thPrevInfo').textContent=`الخط: ${(Reel.FONTS[f.title]||{}).label||f.title} · الزخرفة: ${PAT_AR[T.pattern]||T.pattern} · ${T.dark?'غامق':'فاتح'} · الخاتمة والكلام من «${(TH[T.base]||TH.glow).short}»`;
+  }
+  function renderCustomThemes(){
+    const box=$('#presetsCustom'); if(!box) return; const L=ReelFX.customThemes(); box.hidden=!L.length;
+    box.innerHTML=L.map(t=>`<span class="th-c"><button type="button" class="th-sm" data-t="${t.id}" style="background:linear-gradient(155deg,${t.bg[0]},${t.bg[1]});color:${t.text}">${esc(t.label)}</button><button type="button" class="th-x" data-thdel="${t.id}" aria-label="حذف الثيم">×</button></span>`).join('');
+    $$('#presetsCustom [data-t]').forEach(el=>{ el.classList.toggle('on',el.dataset.t===st.theme); el.onclick=()=>{ themeDefaults(el.dataset.t,false); fill(); save(); draw(); toast('تم ضبط ثيم «'+TH[el.dataset.t].short+'» ✅'); }; });
+    $$('#presetsCustom [data-thdel]').forEach(b=>b.onclick=()=>{ if(!confirm('أكيد بدك تحذفي هالثيم؟')) return; const id=b.dataset.thdel; const base=(TH[id]&&TH[id].base)||'glow';
+      if(st.theme===id) themeDefaults(base,false); ReelFX.deleteTheme(id); fill(); save(); draw(); toast('انحذف الثيم'); });
+  }
+
+  /* ---- mic ---- */
+  async function toggleMic(){
+    const b=$('#micBtn');
+    if(mic){ const m=mic; mic=null; clearInterval(micTimer); b.classList.remove('on'); b.textContent='⏳ لحظة…';
+      try{ const buf=await m.stop(); stopPrevAudio(); voice=Reel.voiceFromBuffer(buf,'تسجيلك 🎙️'); voiceNudge=[]; toast('تم التسجيل ✅ الريل صار على طول صوتك'); }
+      catch(e){ toast(e&&e.message==='short'?'التسجيل قصير كتير، جربي كمان مرة 🎙️':'ما زبط التسجيل 😕'); }
+      b.textContent='🔴 أو سجّلي بصوتك هون'; fill(); draw(); return; }
+    if(playing) play();
+    try{ mic=await ReelFX.startMic(); }
+    catch(e){ mic=null; toast(e&&(e.name==='NotAllowedError'||e.name==='SecurityError')?'اسمحي للمايك من إعدادات Safari 🎙️':'المايك مش متاح هون 😕 (لازم الموقع يكون https)'); return; }
+    b.classList.add('on');
+    const tick=()=>{ if(!mic) return; const s=mic.secs(), lv=Math.min(5,Math.round(mic.level()*14)); b.textContent=`⏹ وقّفي التسجيل · ${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')} ${'●'.repeat(lv)}${'○'.repeat(5-lv)}`; };
+    tick(); micTimer=setInterval(tick,150);
+  }
+
+  /* ---- captions ---- */
+  function updateKc(){
+    const el=$('#kcHint'); if(!el) return; const p=ReelFX.captionPlan(cfg()); const n=p.flat.length, man=p.flat.filter(w=>w.manual).length;
+    el.textContent=!n?'ما في كلام لسا ✍️':voice?`✅ ${n} كلمة متزامنة مع صوتك (${voice.dur.toFixed(1)} ث)`+(man?` · ${man} مضبوطة بإيدك 👆`:' · توقيت تلقائي من الصوت 🤖'):`${n} كلمة · بدون صوت بتمشي على توقيت تقديري. ارفعي أو سجّلي صوتك ليتزامنوا معه 🎙️`;
+    if(kcListOpen) renderKcList();
+  }
+  function wordTime(i){ const c=cfg(); const tl=Reel.buildTimeline(c); const p=ReelFX.captionPlan(c); const body=tl.segs.find(s=>s.type==='body');
+    const base=voice?(c._vOff||0):(body?body.t0:0); return {t:base+(p.starts[i]||0)+0.3,tl}; }
+  function previewWords(){ if(!(st.style==='voice'||st.style==='demo'||st.kcOverlay)) return draw(); const p=ReelFX.captionPlan(cfg()); if(!p.flat.length) return draw();
+    const ph=p.phrases[Math.min(1,p.phrases.length-1)]; draw(wordTime(ph.first+ph.words.length-1).t); }
+  function renderKcList(){
+    const box=$('#kcList'); if(!box||box.hidden) return; const p=ReelFX.captionPlan(cfg());
+    if(!p.flat.length){ box.innerHTML='<p class="hint">ما في كلام لسا.</p>'; return; }
+    const sc=box.scrollTop;
+    box.innerHTML='<p class="hint" style="margin:0 0 6px">وقت بداية كل كلمة بالثواني. كل كبسة ± ٠.٠٥ ث، و▶ بتسمّعك المقطع.</p>'+p.flat.map((w,i)=>`<div class="kw${w.manual?' man':''}${i&&w.p!==p.flat[i-1].p?' np':''}"><span class="kww">${esc(w.w)}</span><span class="kwc" dir="ltr"><button type="button" data-kn="${i}" data-d="-0.05">−</button><output>${p.starts[i].toFixed(2)}</output><button type="button" data-kn="${i}" data-d="0.05">+</button><button type="button" data-kp="${i}" aria-label="اسمعي">▶</button></span></div>`).join('');
+    box.scrollTop=sc;
+    $$('#kcList [data-kn]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.kn; const q=ReelFX.captionPlan(cfg()); const T=q.starts.map(x=>Math.round(x*1000)/1000);
+      T[i]=Math.max(0,Math.round((T[i]+(+b.dataset.d))*1000)/1000); st.kcTimes=T; st.kcSig=q.sig; save(); updateKc(); draw(wordTime(i).t); });
+    $$('#kcList [data-kp]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.kp; const q=ReelFX.captionPlan(cfg()); draw(wordTime(i).t);
+      if(voice){ stopSnip(); snip=ReelFX.playVoice(voice.buffer,Math.max(0,q.starts[i]-0.2),1.4); } });
+  }
+  function tapSyncToggle(){
+    if(tapRun){ tapFinish(); return; }
+    if(!voice){ toast('ارفعي أو سجّلي الصوت أول 🎙️'); return; }
+    if(playing) play(); stopSnip();
+    tapPlan=ReelFX.captionPlan(cfg()); if(!tapPlan.flat.length){ toast('ما في كلام لسا ✍️'); tapPlan=null; return; }
+    tapTimes=new Array(tapPlan.flat.length).fill(null); tapIdx=0;
+    tapRun=ReelFX.playVoice(voice.buffer,0); if(!tapRun){ toast('الصوت مش شغال هون 😕'); return; }
+    $('#kcTapGo').textContent='⏹ خلصت'; $('#kcTapHit').disabled=false; tapLabel();
+    clearInterval(tapPoll); tapPoll=setInterval(()=>{ if(tapRun&&tapRun.ended()) tapFinish(); else if(tapRun) tapLabel(true); },120);
+  }
+  function tapLabel(timeOnly){ if(!tapPlan) return; const n=tapPlan.flat.length; if(!timeOnly) $('#kcTapHit').textContent=tapIdx<n?tapPlan.flat[tapIdx].w:'خلصنا ✅';
+    $('#kcTapInfo').textContent=`${tapIdx}/${n} كلمة · ${fmtS(tapRun?tapRun.now():0)} ث`; }
+  function tapHit(){ if(!tapRun||!tapPlan) return; const n=tapPlan.flat.length; if(tapIdx>=n) return;
+    tapTimes[tapIdx]=Math.round(tapRun.now()*1000)/1000; tapIdx++; tapLabel();
+    const hb=$('#kcTapHit'); hb.classList.remove('pulse'); void hb.offsetWidth; hb.classList.add('pulse'); if(tapIdx>=n) setTimeout(tapFinish,350); }
+  function tapFinish(){ clearInterval(tapPoll); if(tapRun){ tapRun.stop(); tapRun=null; }
+    $('#kcTapGo').textContent='▶ ابدئي من جديد'; $('#kcTapHit').disabled=true;
+    if(tapIdx>0&&tapPlan){ st.kcTimes=tapTimes; st.kcSig=tapPlan.sig; save(); toast(`تم! ضبطتي ${tapIdx} كلمة ✅`+(tapIdx<tapPlan.flat.length?' والباقي تلقائي':'')); }
+    tapPlan=null; updateKc(); draw(); }
+
+  /* ---- demo: phone-in-hand card + canvas picks ---- */
+  function demoBody(){ const c=cfg(); const tl=Reel.buildTimeline(c); const b=tl.segs.find(x=>x.type==='body'); return {c,tl,b,bd:b.t1-b.t0}; }
+  function renderDemoCard(box){
+    const {b,bd}=demoBody(); const T=(st.taps||[]).slice().sort((x,y)=>x.t-y.t); const tw=st.tw, z=st.dmZoom;
+    const sv=clamp((scrubT!=null?scrubT:curT)-b.t0,0,bd); const rng=(id,min,max,step,val,o)=>`<div class="range"><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><output id="${id}O">${o}</output></div>`;
+    const seg=(id,attr,items,cur)=>`<div class="seg wrap" id="${id}">${items.map(([k,n])=>`<button type="button" data-${attr}="${k}" class="${cur===k?'on':''}">${n}</button>`).join('')}</div>`;
+    box.innerHTML=`<label class="f" style="margin-top:0">🤳 ديمو جوال <span class="hint">(تسجيل الشاشة أو الصور من «اللقطات» فوق بيطلعوا بجوال بإيد)</span></label>
+      <label class="f">⏱ وقت المعاينة <span class="hint">(حركي لتختاري اللحظة)</span></label>${rng('dmScrub',0,bd.toFixed(2),0.05,sv.toFixed(2),fmtS(sv)+' ث')}
+      <label class="f">الضغط على المعاينة بيعمل:</label>
+      ${seg('pickSeg','pk',[['','✋ ولا شي'],['tap','📍 ضغطة إصبع'],['zoom','🔍 مكان الزوم'],['tw','⌨️ مكان الكتابة']],pickMode)}
+      <p class="hint" style="margin:2px 0 0">${pickMode==='tap'?'شغّلي المعاينة أو حركي الوقت، واضغطي على شاشة الجوال بالمعاينة بالمكان اللي بدك الإصبع يكبس عليه 👆':pickMode==='zoom'?'اضغطي على المنطقة اللي بدك الكاميرا تقرّب عليها 🔍':pickMode==='tw'?'اضغطي جوا الشاشة لتنكتب جواتها، أو برا الجوال لتنكتب عالخلفية ⌨️':'اختاري شو بيصير لما تضغطي على المعاينة.'}</p>
+      <div class="dm-sec"><b>📍 ضغطات الإصبع</b> <span class="hint">(${T.length})</span>
+        ${seg('tapStyleSeg','tps',[['finger','☝️ إصبع'],['dot','⚪ دائرة لمس']],st.tapStyle||'finger')}
+        <div class="tap-list">${T.map((p,i)=>`<div class="kw"><span class="kww">${i+1} · ${fmtS(p.t)} ث</span><span class="kwc" dir="ltr"><button type="button" data-tn="${i}" data-d="-0.1">−</button><button type="button" data-tn="${i}" data-d="0.1">+</button><button type="button" data-tgo="${i}">👁</button><button type="button" data-tdel="${i}">حذف</button></span></div>`).join('')||'<p class="hint">لسا ما في ضغطات.</p>'}</div>
+        ${T.length?'<button type="button" class="btn sm" id="tapClr">مسح كل الضغطات</button>':''}</div>
+      <div class="dm-sec"><div class="toggle"><b>⌨️ كتابة آلية</b><input type="checkbox" id="twOn" ${tw.on?'checked':''}></div>
+        <div ${tw.on?'':'hidden'}>
+          <input type="text" id="twText" value="${esc(tw.text||'')}" placeholder="شو بدك ينكتب؟">
+          ${seg('twKind','twk',[['search','🔍 بحث'],['chat','💬 شات'],['note','📝 ملاحظة']],tw.kind||'search')}
+          ${seg('twWhere','tww',[['screen','📱 جوا الشاشة'],['bg','🎨 عالخلفية']],tw.where||'screen')}
+          <label class="f">بتبلش الكتابة بعد</label>${rng('twT0',0,bd.toFixed(1),0.1,(+tw.t0||0),fmtS(tw.t0)+' ث')}
+          <label class="f">السرعة</label>${rng('twCps',5,30,1,(+tw.cps||14),(+tw.cps||14)+' حرف/ث')}
+        </div></div>
+      <div class="dm-sec"><div class="toggle"><b>🔍 زوم على منطقة</b><input type="checkbox" id="zOn" ${z.on?'checked':''}></div>
+        <div ${z.on?'':'hidden'}>
+          <p class="hint" style="margin:0">اختاري «🔍 مكان الزوم» فوق واضغطي عالشاشة لتحددي المنطقة.</p>
+          <label class="f">بيقرّب من</label>${rng('zFrom',0,bd.toFixed(1),0.1,(+z.from||0),fmtS(z.from)+' ث')}
+          <label class="f">لـ</label>${rng('zTo',0,bd.toFixed(1),0.1,(+z.to||0),fmtS(z.to)+' ث')}
+          <label class="f">قوة الزوم</label>${rng('zK',1.2,2.6,0.1,(+z.k||1.7),'×'+(+z.k||1.7).toFixed(1))}
+        </div></div>`;
+    const redraw=()=>{ save(); if(!playing) draw(scrubT!=null?scrubT:undefined); };
+    $('#dmScrub').addEventListener('input',e=>{ const v=+e.target.value; scrubT=b.t0+v; $('#dmScrubO').textContent=fmtS(v)+' ث'; if(!playing) draw(scrubT); });
+    $$('#pickSeg [data-pk]').forEach(x=>x.onclick=()=>{ pickMode=x.dataset.pk; if(pickMode&&scrubT==null&&activeScene!=='body'){ activeScene='body'; } renderStyle(); draw(scrubT!=null?scrubT:undefined); });
+    $$('#tapStyleSeg [data-tps]').forEach(x=>x.onclick=()=>{ st.tapStyle=x.dataset.tps; renderStyle(); redraw(); });
+    const sortTaps=()=>{ st.taps.sort((x,y)=>x.t-y.t); };
+    $$('[data-tn]').forEach(x=>x.onclick=()=>{ sortTaps(); const i=+x.dataset.tn; st.taps[i].t=Math.max(0,Math.round((st.taps[i].t+(+x.dataset.d))*100)/100); sortTaps(); scrubT=b.t0+st.taps[Math.min(i,st.taps.length-1)].t+0.05; renderStyle(); redraw(); });
+    $$('[data-tgo]').forEach(x=>x.onclick=()=>{ sortTaps(); scrubT=b.t0+st.taps[+x.dataset.tgo].t+0.05; renderStyle(); draw(scrubT); });
+    $$('[data-tdel]').forEach(x=>x.onclick=()=>{ sortTaps(); st.taps.splice(+x.dataset.tdel,1); renderStyle(); redraw(); });
+    if($('#tapClr')) $('#tapClr').onclick=()=>{ if(!confirm('أمسح كل الضغطات؟')) return; st.taps=[]; renderStyle(); redraw(); };
+    $('#twOn').onchange=e=>{ tw.on=e.target.checked; if(tw.on&&scrubT==null) scrubT=b.t0+Math.min(bd,(+tw.t0||0)+1.2); renderStyle(); redraw(); };
+    if($('#twText')) $('#twText').addEventListener('input',e=>{ tw.text=e.target.value; redraw(); });
+    $$('#twKind [data-twk]').forEach(x=>x.onclick=()=>{ tw.kind=x.dataset.twk; renderStyle(); redraw(); });
+    $$('#twWhere [data-tww]').forEach(x=>x.onclick=()=>{ tw.where=x.dataset.tww; if(tw.where==='bg') tw.y=0.26; else { tw.x=0.5; tw.y=0.16; } renderStyle(); redraw(); });
+    if($('#twT0')) $('#twT0').addEventListener('input',e=>{ tw.t0=+e.target.value; $('#twT0O').textContent=fmtS(tw.t0)+' ث'; redraw(); });
+    if($('#twCps')) $('#twCps').addEventListener('input',e=>{ tw.cps=+e.target.value; $('#twCpsO').textContent=tw.cps+' حرف/ث'; redraw(); });
+    $('#zOn').onchange=e=>{ z.on=e.target.checked; if(z.on){ if(!(+z.to>+z.from)){ z.from=+(bd*0.35).toFixed(1); z.to=+(bd*0.7).toFixed(1); } scrubT=b.t0+Math.min(bd,(+z.from)+0.8); } renderStyle(); redraw(); };
+    [['zFrom','from',v=>fmtS(v)+' ث'],['zTo','to',v=>fmtS(v)+' ث'],['zK','k',v=>'×'+(+v).toFixed(1)]].forEach(([id,k,f])=>{ const el=$('#'+id); if(el) el.addEventListener('input',e=>{ z[k]=+e.target.value; $('#'+id+'O').textContent=f(z[k]); if(k!=='k') scrubT=b.t0+Math.min(bd,z[k]+(k==='from'?0.8:-0.1)); redraw(); }); });
+  }
+  function onCanvasPick(e){
+    if(st.style!=='demo'||!pickMode||busy) return;
+    const cv=$('#cv'), r=cv.getBoundingClientRect(); const X=(e.clientX-r.left)/r.width*1080, Y=(e.clientY-r.top)/r.height*1920;
+    const {c,b,bd}=demoBody(); const local=curT-b.t0;
+    if(local<0||curT>b.t1){ toast('روحي لمشهد «📱 العرض» أول'); return; }
+    const hh=ReelStyles.demo.hit(c,Math.min(local,bd),X,Y);
+    if(pickMode==='tap'){ if(!hh.inside){ toast('اضغطي جوا شاشة الجوال 📱'); return; }
+      st.taps.push({t:Math.round(local*100)/100,x:+hh.u.toFixed(3),y:+hh.v.toFixed(3)}); st.taps.sort((x,y)=>x.t-y.t); toast('📍 ضغطة على '+fmtS(local)+' ث'); }
+    else if(pickMode==='zoom'){ if(!hh.inside){ toast('اضغطي جوا شاشة الجوال 📱'); return; }
+      Object.assign(st.dmZoom,{on:true,x:+hh.u.toFixed(3),y:+hh.v.toFixed(3)}); if(!(+st.dmZoom.to>+st.dmZoom.from)){ st.dmZoom.from=+(bd*0.35).toFixed(1); st.dmZoom.to=+(bd*0.7).toFixed(1); } toast('🔍 تحدد مكان الزوم'); }
+    else if(pickMode==='tw'){ st.tw.on=true; if(hh.inside) Object.assign(st.tw,{where:'screen',x:+hh.u.toFixed(3),y:+hh.v.toFixed(3)}); else Object.assign(st.tw,{where:'bg',y:+(Y/1920).toFixed(3)}); toast('⌨️ تحدد مكان الكتابة'); }
+    save(); renderStyle(); if(!playing) draw(scrubT!=null?scrubT:curT);
+  }
   function renderMedia(){
     $('#media').innerHTML=media.map((m,i)=>`<div class="m">${m.kind==='video'?`<video src="${m.url}" muted playsinline></video>`:`<img src="${m.url}">`}<span>${i+1}</span><button type="button" data-del="${i}">×</button></div>`).join('');
     $$('#media [data-del]').forEach(b=>b.onclick=()=>{media.splice(+b.dataset.del,1);st.map=[];save();saveMedia();renderMedia();updateSmartFitBadge();draw();});
@@ -957,7 +1194,7 @@ const ReelUI=(function(){
     if(busy) return; const c=cfg(); await Reel.ensureFonts(c); const tl=Reel.buildTimeline(c);
     $('#durInfo').textContent='المدة الكاملة: '+tl.total.toFixed(1)+' ثانية'+(tl.voice?' · على طول الصوت 🎙️':'');
     if(playing) return;
-    const pv=(t===undefined)?sceneTime(tl,activeScene):t;
+    const pv=(t===undefined)?((scrubT!=null&&st.style==='demo')?Math.min(scrubT,tl.total):sceneTime(tl,activeScene)):t; curT=pv;
     Reel.drawFrame($('#cv').getContext('2d'),c,tl,pv);
   }
 
@@ -978,7 +1215,7 @@ const ReelUI=(function(){
         if(aiClip&&aiClip.el) aiClip.el.pause();
         draw(); return;
       }
-      Reel.drawFrame(ctx,c,tl,t); raf=requestAnimationFrame(f);
+      curT=t; Reel.drawFrame(ctx,c,tl,t); raf=requestAnimationFrame(f);
     }; f();
   }
 
@@ -1046,6 +1283,9 @@ const Help=(function(){
    ['💬 الخاتمة التفاعلية','<li>لـ Glow Up والبوصلة: بتكتب الكلمة بالتعليقات تلقائيًا، السهم بيكبس «إرسال» وتتحول لـ «تم ✓» وتطلع رسالة التأكيد!</li><li>للمجتمع المحاسبي: خاتمة نظيفة باسم الحساب @pro.accounting.tools والرابط بالبايو بدون تعليق وبدون اسم شخصي.</li>'],
    ['🖼 تحميل غلاف الريل PNG','<li>بكبس زر <b>تحميل غلاف الريل PNG</b> بينزل غلاف نظيف بألوان البراند والشخصية، متوازن داخل مربع بروفايل إنستغرام (4:5).</li>'],
    ['📲 التنزيل على الآيفون','<li>بعد «اصنعي الفيديو» اضغطي «📲 حفظ بالصور / مشاركة» ← «حفظ الفيديو» ← بيروح على <b>الصور</b>.</li><li>إذا ضغطتي «تنزيل»: بيروح على تطبيق <b>الملفات</b> ← «التنزيلات».</li>'],
+   ['🎙️ صوت + كلمات متزامنة','<li>ارفعي صوتك أو سجّليه مباشرة بقسم ٢، واختاري نمط <b>كلام متحرك</b> ← كل كلمة بتطلع وقت ما تحكيها.</li><li>التوقيت تلقائي، وبتقدري تزبطيه <b>كلمة كلمة</b> أو <b>بالضغط</b> مع الصوت. الكلمة بين <code>*نجمتين*</code> بتطلع أكبر وملوّنة.</li>'],
+   ['🤳 ديمو جوال + ضغطات + كتابة','<li>نمط <b>ديمو جوال</b>: تسجيل شاشتك جوا جوال بإيد مرسومة (اختاري لون الإيد).</li><li>من «الضغط على المعاينة» اختاري <b>📍 ضغطة إصبع</b> واضغطي عالشاشة بالمعاينة بالوقت اللي بدك ← بيطلع إصبع بيكبس مع دائرة.</li><li><b>⌨️ كتابة آلية</b>: جملة بتنكتب حرف حرف بشريط بحث أو شات أو ملاحظة، و<b>🔍 زوم</b> على أي منطقة.</li>'],
+   ['🎨 بوكس الثيم','<li>اكتبي وصف زي «وردي ناعم فخم» أو «رمضان ذهبي» ← بيطلعلك ثيم كامل (ألوان + خط + زخرفة). «🎲 جربي غيره» بيعطيكي نسخة ثانية، و«💾 احفظي» بيضيفه لاختيارات البراند.</li>'],
    ['🆘 إذا صار شي','<li>إذا انرفض الفيديو، <b>ابعتيه لـTab</b> وبصلحه 🤍</li>']];
 
   function open(){ if(!el){ el=document.createElement('div'); el.className='sheet'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','تعليمات');
@@ -1078,6 +1318,15 @@ const LESSONS=[
   'احكي أبطأ من العادي بشوي، ووقفي نفس صغير بين الجمل.',
   'سجلي بتطبيق «مذكرات صوتية»، وإذا غلطتي كمّلي من أول الجملة، بنقص الغلط بالمونتاج.',
   'إذا بدك، ابعتيلي التسجيل وبحط عليه التأثير اللي بتحبيه.']},
+ {id:'sync',t:'الصوت والكلمات المتزامنة 🎙️🔤',steps:[
+  'بصانع الريلز، بقسم ٢ «الهوك والكلام»: يا ترفعي ملف صوت (من «مذكرات صوتية» أو صوت AI عملتيه بـ CapCut)، يا تكبسي «🔴 سجّلي بصوتك هون» وتحكي مباشرة، وبس تخلصي اكبسي «⏹ وقّفي التسجيل».',
+  'أول مرة Safari بيسألك عن المايك: اختاري «سماح». إذا رفضتي بالغلط، من إعدادات Safari ← الميكروفون ← سماح.',
+  'الكلام اللي بيطلع عالشاشة بياخده من السكريبت (الهوك + السطور)، أو اختاري «نص خاص» واكتبي بالزبط اللي حكيتيه. الكلمة المهمة حطيها بين *نجمتين* لتطلع أكبر وبلون مميز.',
+  'من «🎬 أنماط إضافية» اختاري «🎙️ كلام متحرك»: كل كلمة بتطلع بوقت ما تحكيها، والريل بيطول على قد صوتك. أو خلي أي نمط ثاني وفعّلي «اعرضي الكلمات فوق الفيديو».',
+  'اختاري «حركة الكلمات»: «تنويع تلقائي ✨» بيغيّر الحركة كل جملة، أو ثبتي وحدة (نطّة، طلوع، كاريوكي، تكديس…).',
+  'التوقيت أول شي تلقائي 🤖 (بيسمع وين بتحكي ووين بتسكتي). إذا كلمة متأخرة شوي: «📝 كلمة كلمة» وزبطيها بـ − و +، و▶ بتسمعك المقطع.',
+  'بدك دقة كاملة؟ «👆 تزامن بالضغط»: اكبسي «ابدئي» واكبسي الزر الكبير مع بداية كل كلمة وإنتي سامعة الصوت.',
+  'شغلي المعاينة ▶ وتأكدي، وبعدين «🎬 اصنعي الفيديو» — الصوت بيكون جوا الفيديو جاهز للنشر.']},
  {id:'capcut',t:'المونتاج بـ CapCut خطوة خطوة',steps:[
   'افتحي CapCut واضغطي «مشروع جديد» (New project).',
   'اختاري المقاطع/الصور بالترتيب، واضغطي «إضافة» (Add).',

@@ -214,3 +214,37 @@ body.show-ig .igsafe{display:block}
 .sc-em{font-size:20px;line-height:1}
 .sc-lb{font-size:11px;font-weight:800;line-height:1.15;text-align:center;white-space:nowrap;max-width:100%}
 @media(max-width:440px){.scene-grid{gap:5px}.sc-lb{font-size:9.8px}}
+/* ---------- v10: theme box · mic · synced words · phone-in-hand demo ---------- */
+.th-in{display:flex;gap:8px;margin-top:8px}.th-in input{flex:1}
+.th-ideas{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.th-ideas button{appearance:none;border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 11px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--ink)}
+.th-prev{display:flex;gap:12px;margin-top:10px;align-items:flex-start}
+.th-prev canvas{width:108px;height:192px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.14);flex:0 0 auto;background:#eee}
+.th-meta{flex:1;min-width:0}.th-meta b{display:block;margin-bottom:6px}
+.th-c{display:flex;flex:1;min-width:140px;position:relative}.th-c .th-sm{width:100%;padding-left:26px !important}
+.th-x{position:absolute;left:5px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.35);color:#fff;font-size:13px;line-height:20px;padding:0;cursor:pointer}
+.rec-btn{width:100%;margin-top:8px;background:#FDECEF;color:#B0304F}
+.rec-btn.on{background:#D7264A;color:#fff;animation:recp 1.2s infinite}
+@keyframes recp{50%{box-shadow:0 0 0 6px rgba(215,38,74,.18)}}
+.kc-box{border-top:1px dashed var(--line);margin-top:12px;padding-top:10px}
+.kc-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.kc-chips button,.skins button{appearance:none;border:2px solid var(--line);background:#fff;border-radius:99px;padding:5px 11px;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer;color:var(--ink)}
+.kc-chips button.on,.skins button.on{border-color:var(--rose);background:#FDF0F2}
+.kc-tap{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px}
+.kc-hit{display:block;width:100%;min-height:110px;margin-top:10px;border:0;border-radius:20px;background:linear-gradient(135deg,var(--rose),#9E385A);color:#fff;font:inherit;font-size:30px;font-weight:900;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.kc-hit:disabled{opacity:.35}.kc-hit.pulse{animation:hitp .25s}
+@keyframes hitp{40%{transform:scale(.96)}}
+.kc-list,.tap-list{max-height:300px;overflow-y:auto;margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:6px 8px;background:#fff}
+.tap-list{max-height:220px}
+.kw{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #F5EFE7;font-size:14px}
+.kw.np{border-top:2px solid var(--line)}.kw.man .kww{color:var(--rose)}
+.kww{font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kwc{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.kwc button{appearance:none;border:0;background:#F1EBE3;border-radius:8px;min-width:30px;height:30px;font:inherit;font-weight:900;cursor:pointer;color:var(--ink);padding:0 8px}
+.kwc output{min-width:44px;text-align:center;font-weight:800;font-size:13px}
+.skins{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.skins button{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px}
+.skins i{width:20px;height:20px;border-radius:50%;border:1px solid rgba(0,0,0,.15);display:inline-block}
+.fr-btn[data-fm=hand]{grid-column:1/-1}@media(min-width:680px){.frame-grid{grid-template-columns:repeat(5,1fr)}.fr-btn[data-fm=hand]{grid-column:auto}}
+.dm-sec{border-top:1px dashed var(--line);margin-top:12px;padding-top:8px}
+#cv.picking{cursor:crosshair}

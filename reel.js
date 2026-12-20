@@ -144,7 +144,7 @@ const fontLoads={};
 async function ensureFonts(cfg){
   await loadFont(); applyText(cfg); const fams=[...new Set([S.tf,S.bf])]; const jobs=[];
   fams.forEach(f=>{ if(f==='Cairo') return; [400,700,900].forEach(w=>{const k=f+w; if(!fontLoads[k]) fontLoads[k]=document.fonts.load(`${w} 80px "${f}"`,'عربي Ab1').catch(()=>[]); jobs.push(fontLoads[k]);}); });
-  if(cfg&&cfg.theme==='glow'){ if(!fontLoads.pf) fontLoads.pf=document.fonts.load('italic 700 80px "Playfair Display"','Glow Up').catch(()=>[]); jobs.push(fontLoads.pf); }
+  if(cfg&&(cfg.theme==='glow'||(THEMES[cfg.theme]||{}).scriptName)){ if(!fontLoads.pf) fontLoads.pf=document.fonts.load('italic 700 80px "Playfair Display"','Glow Up').catch(()=>[]); jobs.push(fontLoads.pf); }
   if(cfg&&cfg.mascot&&cfg.mascot!=='none'){ jobs.push(ensureMascot(cfg.mascot)); }
   if(cfg&&cfg.introScene&&cfg.introScene!=='none'&&cfg.introScene!=='custom'){
     const scObj=INTRO_SCENES.find(s=>s.id===cfg.introScene);
@@ -518,6 +518,12 @@ function buildTimeline(cfg){
   if(ST){
     const segs=[]; let t=0;
     if(hasAI){ segs.push({type:'aiIntro',t0:0,t1:aiDur,media:cfg.aiClip}); t=aiDur; }
+    if(ST.voiceLed){ // v10: the voice (or the caption estimate) IS the body; the hook is spoken inside it
+      cfg._vOff=t; const bd2=ST.dur(cfg);
+      segs.push({type:'hook',t0:t,t1:t}); segs.push({type:'body',t0:t,t1:t+bd2}); t+=bd2;
+      segs.push({type:'end',t0:t,t1:t+endDur}); t+=endDur;
+      return {style:ST,hasAI,segs,total:t,voice:hasVoice(cfg)?{offset:cfg._vOff,dur:cfg.voice.dur,texts:[],kinds:[],starts:[],ends:[],base:[],led:true}:null};
+    }
     let hd=cfg.hookSec, bd;
     if(VP){ hd=VP.ends[0]-VP.starts[0]; bd=VP.ends[1]-VP.starts[1]; cfg.lineSec=fitStyleLineSec(ST,cfg,bd); }
     else bd=ST.dur(cfg);
@@ -557,6 +563,7 @@ function drawBg(ctx,th,t){
   blobs.forEach((b,i)=>{const dx=Math.sin(t*.25+i*2)*40, dy=Math.cos(t*.2+i)*30;
     const rg=ctx.createRadialGradient(b[0]+dx,b[1]+dy,0,b[0]+dx,b[1]+dy,b[2]); rg.addColorStop(0,th.soft); rg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=rg; ctx.fillRect(0,0,W,H);});
   if(th.glass){ ctx.strokeStyle='rgba(212,175,55,.10)'; ctx.lineWidth=2; for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(W/2,H*0.42,260+i*120,0,Math.PI*2);ctx.stroke();} }
+  if(th.pattern && window.ReelFX) window.ReelFX.drawPattern(ctx,th,t);
 }
 
 function drawTag(ctx,th,text,y,alpha){
@@ -779,6 +786,11 @@ function frameGeom(mode,textPos){
     const y=textPos==='bottom'?310:(textPos==='center'?560:720);
     return {mode:'card',x:(W-w)/2,y,w,h,r:42,bez:14};
   }
+  if(m==='hand'){ // v10: phone held by a drawn hand
+    if(textPos==='bottom') return {mode:'hand',x:(W-380)/2,y:340,w:380,h:790,r:60,bez:14};
+    const hh=textPos==='center'?900:980, ww=Math.round(hh*0.475);
+    return {mode:'hand',x:(W-ww)/2,y:textPos==='center'?470:700,w:ww,h:hh,r:70,bez:16};
+  }
   // phone
   const h=textPos==='bottom'?780:940;
   const w=Math.round(h*0.495);
@@ -967,6 +979,7 @@ function drawMedia(ctx,th,media,g,p,alpha,yOff,opt){
   if((g.mode||'phone')==='topdown'){
     return drawTopdownShowcase(ctx,th,media,p,alpha,opt);
   }
+  if(g.mode==='hand' && window.ReelFX){ return window.ReelFX.drawHandFrame(ctx,th,media,g,p,alpha,yOff,opt); }
   ctx.save(); ctx.globalAlpha*=alpha;
   const mode=g.mode||'phone';
   const floatDy=(mode==='card'&&opt.t!==undefined)?Math.sin(opt.t*1.8)*7:0;
@@ -1565,7 +1578,7 @@ function drawAIIntro(ctx,th,cfg,seg,t){
 
 /* ---------- Styled Modes (v4 styles preserved + mascot & v5 End Card!) ---------- */
 function drawStyled(ctx,cfg,tl,t){
-  applyText(cfg); const th=themeOf(cfg), ST=tl.style;
+  applyText(cfg); const th=themeOf(cfg), ST=tl.style; if(window.ReelFX) window.ReelFX._cfg=cfg;
   const aiSeg=tl.segs.find(s=>s.type==='aiIntro');
   const hook=tl.segs.find(s=>s.type==='hook');
   const body=tl.segs.find(s=>s.type==='body');
@@ -1585,7 +1598,7 @@ function drawStyled(ctx,cfg,tl,t){
       drawMascotOverlay(ctx,th,cfg,'body',Math.max(0,local),dur,t,{segIdx:sIdx,segLocal:sLoc,segDur:sliceDur});
     }
   }
-  if(t>=hook.t0-0.05 && t<hook.t1+0.15){
+  if(!ST.ownsHook && t>=hook.t0-0.05 && t<hook.t1+0.15){
     const hLoc=t-hook.t0, hDur=hook.t1-hook.t0;
     const out=clamp((hLoc-(hDur-0.25))/0.3,0,1);
     const introImg=getIntroSceneImg(cfg);
@@ -1601,13 +1614,14 @@ function drawStyled(ctx,cfg,tl,t){
     }
   }
   if(t>=hook.t1 && t<end.t0 && !ST.noTag) drawTag(ctx,th,cfg.tag,SAFE_TOP+42,clamp((t-hook.t1)/0.4,0,1)*0.95*(1-clamp((t-end.t0+0.4)/0.4,0,1)));
+  if(window.ReelFX) window.ReelFX.afterBody(ctx,cfg,tl,t,th);
   if(t>=end.t0) drawEnd(ctx,th,cfg,t-end.t0,t);
 }
 
 /* ---------- Classic Main Frame Renderer (v5 full featured!) ---------- */
 function drawFrame(ctx,cfg,tl,t){
   if(tl.style) return drawStyled(ctx,cfg,tl,t);
-  applyText(cfg); const th=themeOf(cfg); drawBg(ctx,th,t);
+  applyText(cfg); const th=themeOf(cfg); drawBg(ctx,th,t); if(window.ReelFX) window.ReelFX._cfg=cfg;
   const segs=tl.segs;
   const aiSeg=segs.find(s=>s.type==='aiIntro');
   const hook=segs.find(s=>s.type==='hook');
@@ -1703,13 +1717,14 @@ function drawFrame(ctx,cfg,tl,t){
     if(s.media&&s.media.kind==='video'&&cfg.playing&&t>=s.t0&&t<s.t1&&s.media.el.paused){s.media.el.play().catch(()=>{});}
 
     // Center position: ensure clean contrast card if style isn't card
-    const effStyle=(tPos==='center'&&tStyle==='classic')?'card':tStyle;
+    const backdrop=(tPos==='center'||(tPos==='bottom'&&fMode==='hand'));
+    const effStyle=(backdrop&&tStyle==='classic')?'card':tStyle;
     const out=clamp((local-(dur-0.28))/0.28,0,1);
     const effTop=fMode==='topdown'?280:TEXT_TOP;
     const effBottom=fMode==='topdown'?615:TEXT_BOTTOM;
     if(t<=s.t1){
       ctx.save();
-      if(tPos==='center' && fMode!=='topdown'){
+      if(backdrop && fMode!=='topdown'){
         // Soft backdrop behind centered text so it's readable over showcase
         const ca=easeOut(clamp(local/0.3,0,1))*(1-out);
         if(effStyle!=='card' && ca>0){
@@ -1740,6 +1755,7 @@ function drawFrame(ctx,cfg,tl,t){
     }
   }
 
+  if(window.ReelFX) window.ReelFX.afterBody(ctx,cfg,tl,t,th);
   // End Card
   if(t>=end.t0){
     drawEnd(ctx,th,cfg,t-end.t0,t);
@@ -1753,6 +1769,7 @@ function drawCover(ctx,cfg,cv){
   const rg=ctx.createRadialGradient(W/2,560,0,W/2,560,760); rg.addColorStop(0,dark?rgba(th.bg[0],.75):'rgba(255,255,255,.78)'); rg.addColorStop(1,dark?rgba(th.bg[1],0):'rgba(255,255,255,0)'); ctx.fillStyle=rg; ctx.fillRect(0,0,W,H);
   if(!dark){const rg2=ctx.createRadialGradient(W*0.85,1500,0,W*0.85,1500,600); rg2.addColorStop(0,th.soft); rg2.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=rg2; ctx.fillRect(0,0,W,H);}
   if(dark){ctx.save();ctx.strokeStyle=rgba(th.accent,.12);ctx.lineWidth=2;for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(W/2,H+260,560+i*130,Math.PI,2*Math.PI);ctx.stroke();}ctx.restore();}
+  if(th.pattern && window.ReelFX) window.ReelFX.drawPattern(ctx,th,0,0.8);
 
   ctx.save(); ctx.direction='rtl'; ctx.textBaseline='middle'; ctx.textAlign='center';
   const PAD=84, maxW=W-2*PAD;
@@ -1839,7 +1856,7 @@ function drawCover(ctx,cfg,cv){
 
 /* ---------- public api ---------- */
 const Reel={THEMES,MASCOTS,POSES,INTRO_SCENES,TOPDOWN_ASSET,hasMultiPoses,FONTS,W,H,loadFont,ensureFonts,ensureMascot,ensureSceneImg,loadMedia,buildTimeline,drawFrame,drawCover,themeOf,voicePlan,
-  _h:{W,H,SAFE_TOP,SAFE_BOTTOM,FONT,S,rgba,shade,lum,themeOf,clamp,ease,easeOut,rr,tokenize,joinT,wrap,lineWidth,drawLine,balance,fitFont,drawBg,drawTag,drawTextBlock,phoneGeom,frameGeom,drawMedia},
+  _h:{W,H,SAFE_TOP,SAFE_BOTTOM,FONT,S,rgba,shade,lum,themeOf,clamp,ease,easeOut,rr,tokenize,joinT,wrap,lineWidth,drawLine,balance,fitFont,drawBg,drawTag,drawTextBlock,phoneGeom,frameGeom,drawMedia,drawMediaIntoRect,hasVoice,drawMascotOverlay},
   pickMime(){
     if(typeof MediaRecorder==='undefined') return null;
     const c=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1.42E01F','video/mp4',
@@ -1871,6 +1888,7 @@ const Reel={THEMES,MASCOTS,POSES,INTRO_SCENES,TOPDOWN_ASSET,hasMultiPoses,FONTS,
     if(!buffer||!(buffer.duration>0)) throw new Error('audio');
     return {buffer,dur:buffer.duration,env:computeEnvelope(buffer),name:file.name};
   },
+  voiceFromBuffer(buffer,name){ return {buffer,dur:buffer.duration,env:computeEnvelope(buffer),name:name||'تسجيلك 🎙️'}; },
   hasMix(cfg){ return hasVoice(cfg) || !!(cfg&&cfg.music&&cfg.music.buffer); },
   // Schedules voice (+ optional ducked music) on the AudioContext so that audio time `when` == reel t=0.
   _startMix(ac,out,cfg,tl,when){
